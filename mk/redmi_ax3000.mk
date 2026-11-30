@@ -8,6 +8,7 @@ define Device/redmi_ax3000
 	DEVICE_ALT0_MODEL := CR8806
 	DEVICE_ALT1_VENDOR := Xiaomi
 	DEVICE_ALT1_MODEL := CR8809
+	DEVICE_DTS := ipq5018-redmi_ax3000
 	DEVICE_DTS_CONFIG := config@mp02.1
 	SOC := ipq5018
 	BLOCKSIZE := 128k
