@@ -1,0 +1,20 @@
+name: stop-cr8808
+
+on:
+  push:
+    paths:
+      - ".github/workflows/stop.yml"
+
+permissions:
+  contents: read
+
+# 与 build-cr8808 同一个并发组，push 后立刻取消正在跑的编译
+concurrency:
+  group: build-cr8808
+  cancel-in-progress: true
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "已取消 CR8808 的编译任务"
