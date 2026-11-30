@@ -66,9 +66,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: openwrt/dl
-          key: dl-${{ env.REF }}-cr8808-v2
+          key: dl-${{ env.REF }}-cr8808
           restore-keys: |
-            dl-${{ env.REF }}-cr8808-
             dl-${{ env.REF }}-
             dl-
 
@@ -86,11 +85,18 @@ jobs:
       - name: 生成适配树（DTS + 设备定义 + BDF + .config）
         run: bash scripts/prepare.sh
 
-      - name: 先单独编内核与 DTS（详细日志，串行）
+      - name: 先编 host 工具与交叉工具链（单独编内核依赖它）
         run: |
           set -o pipefail
           cd "$SRC"
-          make -j1 V=s target/linux/compile 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+          make -j"$JOBS" tools/install 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+          make -j"$JOBS" toolchain/install 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+      - name: 单独编内核与 DTS（尽早暴露设备树/内核问题）
+        run: |
+          set -o pipefail
+          cd "$SRC"
+          make -j"$JOBS" V=s target/linux/compile 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
       - name: 前置验证 fwx 栈
         run: |
