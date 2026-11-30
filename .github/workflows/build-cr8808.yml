@@ -66,8 +66,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: openwrt/dl
-          key: dl-${{ env.REF }}-cr8808
+          key: dl-${{ env.REF }}-cr8808-v2
           restore-keys: |
+            dl-${{ env.REF }}-cr8808-
             dl-${{ env.REF }}-
             dl-
 
@@ -85,11 +86,11 @@ jobs:
       - name: 生成适配树（DTS + 设备定义 + BDF + .config）
         run: bash scripts/prepare.sh
 
-      - name: 先单独编内核与 DTS（尽早暴露设备树/内核问题）
+      - name: 先单独编内核与 DTS（详细日志，串行）
         run: |
           set -o pipefail
           cd "$SRC"
-          make -j"$JOBS" target/linux/compile 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+          make -j1 V=s target/linux/compile 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
       - name: 前置验证 fwx 栈
         run: |
@@ -130,11 +131,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="debug-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" build.log \
+          [ -f build.log ] || echo "no build.log captured" > build.log
+          cp "$SRC/.config" openwrt-config.txt 2>/dev/null || true
+          cp "$SRC/target/linux/qualcommax/image/ipq50xx.mk" ipq50xx.mk.txt 2>/dev/null || true
+          gh release create "$tag" build.log openwrt-config.txt ipq50xx.mk.txt \
             --title "编译失败日志 ${tag#debug-}" \
-            --notes "run ${GITHUB_RUN_NUMBER} 失败，附 build.log" \
-            || gh release upload "$tag" build.log --clobber \
-            || echo "日志发布失败"
+            --notes "run ${GITHUB_RUN_NUMBER} 失败，附 build.log / .config / ipq50xx.mk" \
+            || echo "日志发布失败（不影响主流程）"
 
       - name: 上传编译日志
         if: always()
