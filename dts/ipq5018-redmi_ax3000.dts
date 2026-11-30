@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * Redmi AX3000 / Xiaomi CR8806 / CR8808 / CR8809
+ * SoC: Qualcomm IPQ5018 (2x2 2.4G) + QCN6102 (2x2 5G)
+ * Switch: QCA8337 (3x LAN GE + 1x WAN GE)
+ * Flash: 128MB SPI-NAND, 原厂 U-Boot 双槽 (rootfs / rootfs_1)
+ *
+ * 移植自社区 hzyitc/openwrt-redmi-ax3000，节点写法对齐 FanchmWrt 6.18 主线。
+ */
+
+/dts-v1/;
+
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-qcn6122.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "Redmi AX3000 (CR8808)";
+	compatible = "redmi,ax3000", "qcom,ipq5018";
+
+	aliases {
+		led-boot = &led_system_blue;
+		led-failsafe = &led_system_yellow;
+		led-running = &led_system_blue;
+		led-upgrade = &led_system_yellow;
+		serial0 = &blsp1_uart1;
+	};
+
+	chosen {
+		/*
+		 * 原厂 U-Boot 自己会传 ubi.mtd=rootfs_1，
+		 * 这里只覆盖 root= 并给 WiFi 加大 coherent_pool
+		 */
+		bootargs-append = " root=/dev/ubiblock0_1 coherent_pool=2M";
+		stdout-path = "serial0:115200n8";
+	};
+
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&button_pins>;
+		pinctrl-names = "default";
+
+		button-reset {
+			label = "reset";
+			gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+
+		button-mesh {
+			label = "mesh";
+			gpios = <&tlmm 23 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-0 = <&led_pins>;
+		pinctrl-names = "default";
+
+		led_system_blue: led-system-blue {
+			gpios = <&tlmm 19 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_STATUS;
+			default-state = "on";
+		};
+
+		led_system_yellow: led-system-yellow {
+			gpios = <&tlmm 17 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_YELLOW>;
+			function = LED_FUNCTION_STATUS;
+		};
+
+		led_internet_blue: led-internet-blue {
+			gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_WAN;
+		};
+
+		led_internet_yellow: led-internet-yellow {
+			gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_YELLOW>;
+			function = LED_FUNCTION_WAN;
+		};
+	};
+
+	reserved-memory {
+		/* 原厂刷机经验：不占住这块，WiFi 会崩 */
+		tz_apps@4a400000 {
+			no-map;
+			reg = <0x0 0x4a400000 0x0 0x700000>;
+		};
+	};
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board_clk {
+	clock-div = <4>;
+	clock-mult = <1>;
+};
+
+&tlmm {
+	serial_0_pins: serial-0-state {
+		pins = "gpio28", "gpio29";
+		function = "blsp0_uart1";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	nand_pins: nand-state {
+		clock {
+			pins = "gpio9";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		cs {
+			pins = "gpio8";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data {
+			pins = "gpio4", "gpio5", "gpio6", "gpio7";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	mdio1_pins: mdio1-state {
+		mdc {
+			pins = "gpio36";
+			function = "mdc";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mdio {
+			pins = "gpio37";
+			function = "mdio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	led_pins: led-state {
+		blue-system {
+			pins = "gpio19";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+
+		yellow-system {
+			pins = "gpio17";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+
+		blue-internet {
+			pins = "gpio22";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+
+		yellow-internet {
+			pins = "gpio20";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+	};
+
+	button_pins: button-state {
+		reset {
+			pins = "gpio25";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mesh {
+			pins = "gpio23";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+};
+
+&blsp1_uart1 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&prng {
+	status = "okay";
+};
+
+&qfprom {
+	status = "okay";
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+/*
+ * 不写死分区表：CR8808 原厂 U-Boot 通过 cmdline mtdparts 传分区
+ * （rootfs / rootfs_1 / 0:ART ...），内核用 cmdlinepart 解析。
+ * 这与社区可用的刷机流程一致，也避免猜错表把 NAND 写坏。
+ */
+&qpic_nand {
+	pinctrl-0 = <&nand_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	nand@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+
+		nand-ecc-engine = <&qpic_nand>;
+		nand-ecc-step-size = <512>;
+		nand-ecc-strength = <8>;
+		nand-bus-width = <8>;
+	};
+};
+
+&uniphy0 {
+	status = "okay";
+
+	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
+	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
+};
+
+/* MAC0 -> GE Phy -> QCA8337 Phy4 */
+&gmac0 {
+	status = "okay";
+};
+
+/* MAC1 ---SGMII---> QCA8337 SerDes */
+&gmac1 {
+	status = "okay";
+	phy-mode = "sgmii";
+
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
+	};
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+/* IPQ5018 GE Phy -> QCA8337 Phy4 */
+&ge_phy {
+	status = "okay";
+	qcom,dac-preset-short-cable;
+};
+
+&mdio1 {
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	reset-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
+
+	/* QCA8337 Phy0 -> LAN1 */
+	qca8337_0: ethernet-phy@0 {
+		reg = <0>;
+	};
+
+	/* QCA8337 Phy1 -> LAN2 */
+	qca8337_1: ethernet-phy@1 {
+		reg = <1>;
+	};
+
+	/* QCA8337 Phy2 -> LAN3 */
+	qca8337_2: ethernet-phy@2 {
+		reg = <2>;
+	};
+
+	/* QCA8337 Phy3 -> WAN */
+	qca8337_3: ethernet-phy@3 {
+		reg = <3>;
+	};
+
+	/* QCA8337 Phy4 -> IPQ5018 GE Phy */
+	qca8337_4: ethernet-phy@4 {
+		reg = <4>;
+	};
+
+	/* QCA8337 switch */
+	ethernet-switch@11 {
+		compatible = "qca,qca8337";
+		reg = <0x11>;
+
+		ethernet-ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			ethernet-port@1 {
+				reg = <1>;
+				label = "lan1";
+				phy-handle = <&qca8337_0>;
+			};
+
+			ethernet-port@2 {
+				reg = <2>;
+				label = "lan2";
+				phy-handle = <&qca8337_1>;
+			};
+
+			ethernet-port@3 {
+				reg = <3>;
+				label = "lan3";
+				phy-handle = <&qca8337_2>;
+			};
+
+			ethernet-port@4 {
+				reg = <4>;
+				label = "wan";
+				phy-handle = <&qca8337_3>;
+			};
+
+			ethernet-port@5 {
+				reg = <5>;
+				phy-handle = <&qca8337_4>;
+				phy-mode = "gmii";
+				ethernet = <&gmac0>;
+			};
+
+			ethernet-port@6 {
+				reg = <6>;
+				phy-mode = "sgmii";
+				ethernet = <&gmac1>;
+				qca,sgmii-enable-pll;
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+		};
+	};
+};
+
+/*
+ * 原厂 U-Boot 用 SMEM(507) 把 QCN6102 的启动参数交给内核：
+ * type=PCIE1, len=4, PD id=2, reset GPIO=27
+ */
+&q6v5_wcss {
+	qcom,bootargs_smem = <507>;
+	boot-args = <0x2 0x4 0x2 0x1b 0x0 0x0>;
+	status = "okay";
+};
+
+/* IPQ5018 2.4G；board_id 0x24 = M81 主板，M79 为 0x10 */
+&wifi {
+	status = "okay";
+
+	qcom,rproc = <&q6_wcss_pd1>;
+	qcom,board_id = <0x24>;
+	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,bdf-addr = <0x4c400000>;
+};
+
+/* QCN6102 5G */
+&wifi1 {
+	status = "okay";
+
+	qcom,rproc = <&q6_wcss_pd2>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,board_id = <0x60>;
+	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,bdf-addr = <0x4d100000>;
+	qcom,m3-dump-addr = <0x4df00000>;
+};
