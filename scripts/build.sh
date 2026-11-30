@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 编译主脚本：带时间预算 + 已知坑自修复重试
+# 编译主脚本：带时间预算 + 已知坑自修复重试 + 失败阶段详细重跑
 set -uo pipefail
 
 SRC="${SRC:?SRC 未设置}"
@@ -64,6 +64,20 @@ dump_summary() {
 	} >>"$GITHUB_STEP_SUMMARY"
 }
 
+# 失败后自动用详细模式重跑失败阶段，把真正的报错抓进日志
+verbose_retry() {
+	local tgt
+	tgt=$(grep -oE 'ERROR: [A-Za-z0-9_./-]+ failed to build' "$LOG" 2>/dev/null | tail -1 | awk '{print $2}')
+	case "$tgt" in
+		target/linux|target) tgt="target/linux" ;;
+		package) tgt="package" ;;
+		"") tgt="target/linux" ;;
+	esac
+	log "详细模式重跑失败阶段：make -j1 V=s $tgt/install"
+	timeout 900 make -j1 V=s "$tgt/install" 2>&1 | tee -a "$LOG" | tail -100
+	log "详细重跑结束"
+}
+
 attempt=0
 while :; do
 	attempt=$((attempt + 1))
@@ -88,6 +102,10 @@ while :; do
 done
 
 sudo pkill -f 'make -j' 2>/dev/null || true
+
+if ! compgen -G "bin/targets/qualcommax/ipq50xx/*redmi_ax3000*squashfs-nand-factory.ubi" >/dev/null; then
+	verbose_retry || true
+fi
 
 log "=== 产物检查 ==="
 ls -l bin/targets/qualcommax/ipq50xx/ 2>/dev/null | tail -40 || true
