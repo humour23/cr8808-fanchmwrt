@@ -87,11 +87,14 @@ jobs:
 
       - name: 先单独编 DTS（尽早暴露设备树语法问题）
         run: |
+          set -o pipefail
           cd "$SRC"
-          make -j"$JOBS" target/linux/compile 2>&1 | tail -100 | tee -a "$GITHUB_WORKSPACE/build.log"
+          make -j"$JOBS" tools/install >/dev/null 2>&1 || true
+          make -j"$JOBS" target/linux/compile 2>&1 | tail -120 | tee -a "$GITHUB_WORKSPACE/build.log"
 
       - name: 前置验证 fwx 栈
         run: |
+          set -o pipefail
           cd "$SRC"
           make -j"$JOBS" package/fcm/fwx/compile package/fcm/shortcut-fe/compile 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
@@ -121,6 +124,18 @@ jobs:
             --title "FanchmWrt Redmi AX3000/CR8808 ${tag#cr8808-}" \
             --notes "移植版：IPQ5018 + QCN6102，全功能 wpad-openssl（802.11k/v）。源码 ${REF} @ $(cd "$SRC" && git rev-parse --short HEAD)。刷机只写 rootfs_1，不动引导。" \
             || echo "release 发布失败（不影响 artifact）"
+
+      - name: 失败时公开编译日志（无需登录即可下载）
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="debug-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" build.log \
+            --title "编译失败日志 ${tag#debug-}" \
+            --notes "run ${GITHUB_RUN_NUMBER} 失败，附 build.log" \
+            || gh release upload "$tag" build.log --clobber \
+            || echo "日志发布失败"
 
       - name: 上传编译日志
         if: always()

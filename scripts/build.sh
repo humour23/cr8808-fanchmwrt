@@ -48,6 +48,22 @@ fix_subdirs() {
 	return 0
 }
 
+dump_summary() {
+	[ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
+	{
+		echo "## 编译失败摘要"
+		echo
+		echo '```'
+		tail -n 120 "$LOG" 2>/dev/null | cut -c1-300
+		echo '```'
+		echo
+		echo "### 错误行"
+		echo '```'
+		grep -n -iE "error:|Error [0-9]+|ERROR:|failed|undefined reference" "$LOG" 2>/dev/null | tail -n 60 | cut -c1-300
+		echo '```'
+	} >>"$GITHUB_STEP_SUMMARY"
+}
+
 attempt=0
 while :; do
 	attempt=$((attempt + 1))
@@ -64,9 +80,9 @@ while :; do
 	if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
 		log "触到时间上限，本次先收尾"; break
 	fi
-	if grep -q '#if with no expression' "$LOG" && fix_obstack; then continue; fi
-	if grep -q 'multiple definition of' "$LOG" && grep -q '_init' "$LOG" && fix_init_name; then continue; fi
-	if grep -q 'ERROR: module' "$LOG" && fix_subdirs; then continue; fi
+	if [ "$attempt" -lt 3 ] && grep -q '#if with no expression' "$LOG" && fix_obstack; then continue; fi
+	if [ "$attempt" -lt 3 ] && grep -q 'multiple definition of' "$LOG" && grep -q '_init' "$LOG" && fix_init_name; then continue; fi
+	if [ "$attempt" -lt 3 ] && grep -q 'ERROR: module' "$LOG" && fix_subdirs; then continue; fi
 	log "未识别的失败，保留日志退出"
 	break
 done
@@ -79,5 +95,6 @@ if compgen -G "bin/targets/qualcommax/ipq50xx/*redmi_ax3000*squashfs-nand-factor
 	log "已产出 factory.ubi（原厂 U-Boot TFTP 刷机用）"
 else
 	log "未产出 factory.ubi（本次 run 失败或未跑完）"
+	dump_summary
 	exit 1
 fi
