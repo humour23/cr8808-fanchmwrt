@@ -85,12 +85,11 @@ jobs:
       - name: 生成适配树（DTS + 设备定义 + BDF + .config）
         run: bash scripts/prepare.sh
 
-      - name: 先单独编 DTS（尽早暴露设备树语法问题）
+      - name: 先单独编内核与 DTS（尽早暴露设备树/内核问题）
         run: |
           set -o pipefail
           cd "$SRC"
-          make -j"$JOBS" tools/install >/dev/null 2>&1 || true
-          make -j"$JOBS" target/linux/compile 2>&1 | tail -120 | tee -a "$GITHUB_WORKSPACE/build.log"
+          make -j"$JOBS" target/linux/compile 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
       - name: 前置验证 fwx 栈
         run: |
